@@ -1,5 +1,5 @@
 from django.db import models
-import datetime
+from django.db import transaction
 
 from base import libs
 
@@ -38,26 +38,20 @@ class Bill(models.Model):
     #shift
 
     def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
-        # 1. Save first to let the database handle the auto-increment ID safely
         is_new = self.pk is None
-        super().save(force_insert, force_update, using, update_fields)
-        
-        # 2. Generate the combined 6-digit serial
-        if is_new and not self.serial:
-            # A. Get the last digit of the current year (e.g., '6' for 2026)
-            year_prefix = datetime.datetime.now().strftime('%y')[-1]
-            
-            # B. Scramble the database ID into a 5-digit number (10000 to 99999)
-            # 17389 is our prime key multiplier
-            scrambled_suffix = (self.id * 17389) % 90000 + 10000
-            
-            # C. Combine them into a perfect 6-digit string
-            self.serial = f"{scrambled_suffix}{year_prefix}{self.children_count}"
-            
-            # Save only the serial field back to the database
-            update_fields = set(update_fields) if update_fields else set()
-            update_fields.add('serial')
-            super().save(update_fields=update_fields)
+        with transaction.atomic(using=using):
+            super().save(force_insert, force_update, using, update_fields)
+
+            if is_new and not self.serial:
+                if self.id >= 100_000_000:
+                    raise ValueError('Eight-digit bill serial capacity has been reached.')
+
+                # This multiplier keeps the 8-digit ID mapping unique.
+                scrambled_id = (self.id * 17_389 + 541) % 100_000_000
+                serial_digits = f'{scrambled_id:08d}'
+                self.serial = f'{serial_digits[:4]}-{serial_digits[4:]}'
+
+                super().save(update_fields=['serial'], using=using)
 
     @property
     def money_unbalance(self):
