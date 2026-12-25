@@ -9,7 +9,7 @@ from datetime import date, datetime, time, timedelta
 import re
 from collections import defaultdict
 from django.db.models import Sum, IntegerField, DecimalField, Count
-from django.db.models import OuterRef, Subquery, Q
+from django.db.models import OuterRef, Subquery, Q, Prefetch
 
 from base import serializers
 from base import models
@@ -94,7 +94,7 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
                 data,
                 'phone_numbers.csv',
                 ['value', 'children_names', 'whatsapp_link', 'created'],
-                'هتلاقي هنا أرقام تليفونات الأطفال المرتبطين بفواتير الفروع اللي اخترتها، خلال الفترة اللي حددتها.',
+                'هتلاقي هنا أرقام تليفونات الأطفال اللي ليهم فواتير في الفروع اللي اخترتها، خلال الفترة اللي حددتها.',
             )
         
         elif type == 'products_sales':
@@ -131,7 +131,7 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
                 key = str(record.children_count) + " children"
                 bills_children_count[key] = bills_children_count.get(key, 0) + 1
             data.append(bills_children_count)
-            return libs.send_csv_file_response(data, 'children_count.csv', description='هتلاقي هنا عدد الفواتير، متقسّم حسب عدد الأطفال الموجودين في كل فاتورة.')
+            return libs.send_csv_file_response(data, 'children_count.csv', description='هتلاقي هنا عدد الفواتير في الفروع اللي اخترتها، متقسم حسب عدد الأطفال في كل فاتورة خلال الفترة اللي حددتها.')
         
         
         elif type == 'discounts':
@@ -215,12 +215,75 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
                 )
             )
             data = serializers.ChildSerializer(children, many=True).data
-            return libs.send_csv_file_response(data, 'inactive_children.csv', ['name', 'age', 'birth_date', 'is_blocked', 'special_needs', 'created_by', 'last_visit_date', 'created', 'last_bill_id', 'child_phone_numbers_set'], 'هتلاقي هنا بيانات الأطفال اللي آخر زيارة ليهم كانت برّه الفترة اللي حددتها.')
+            return libs.send_csv_file_response(data, 'inactive_children.csv', ['name', 'age', 'birth_date', 'is_blocked', 'special_needs', 'created_by', 'last_visit_date', 'created', 'last_bill_id', 'child_phone_numbers_set'], 'هتلاقي هنا بيانات الأطفال اللي آخر زيارة ليهم كانت برّه الفترة اللي حددتها ، بشرط إن اخر زيارة تكون في فرع واحد على الأقل من الفروع اللي اخترتها،.')
 
             
                    
+        elif type == 'birthday':
+            if not is_date_range:
+                raise ValidationError(_('Start and End dates must be provided together'))
+
+            birthday_start = start_date.date() if isinstance(start_date, datetime) else start_date
+            birthday_end = end_date.date() if isinstance(end_date, datetime) else end_date
+            bill_query = models.Bill.objects.select_related('branch').order_by('created', 'id')
+            if branches != ['all']:
+                bill_query = bill_query.filter(branch_id__in=branches)
+
+            children_query = models.Child.objects.filter(
+                birth_date__range=(birthday_start, birthday_end),
+                child_bills_set__in=bill_query,
+            ).distinct()
+            children = children_query.prefetch_related(
+                Prefetch('child_bills_set', queryset=bill_query, to_attr='birthday_report_bills'),
+                Prefetch(
+                    'child_phone_numbers_set',
+                    queryset=models.ChildPhoneNumber.objects.select_related('phone_number').order_by('id'),
+                    to_attr='birthday_report_phone_links',
+                ),
+            ).order_by('birth_date', 'name')
+
+            branch_query = models.Branch.objects.all().order_by('id')
+            if branches != ['all']:
+                branch_query = branch_query.filter(id__in=branches)
+            report_branches = list(branch_query)
+            columns = [
+                'name', 'birth_date', 'first_visit', 'last_visit',
+                'first_visit_branch', 'last_visit_branch',
+                *[f'{branch.name} visits' for branch in report_branches], 'phone_number',
+            ]
+
+            data = []
+            for child in children:
+                visits = child.birthday_report_bills
+                visit_counts = {branch.id: 0 for branch in report_branches}
+                for bill in visits:
+                    visit_counts[bill.branch_id] = visit_counts.get(bill.branch_id, 0) + 1
+
+                first_visit = visits[0] if visits else None
+                last_visit = visits[-1] if visits else None
+                phone_numbers = [link.phone_number.value for link in child.birthday_report_phone_links]
+                row = {
+                    'name': child.name,
+                    'birth_date': child.birth_date,
+                    'first_visit': first_visit.created if first_visit else '',
+                    'last_visit': last_visit.created if last_visit else '',
+                    'first_visit_branch': first_visit.branch.name if first_visit else '',
+                    'last_visit_branch': last_visit.branch.name if last_visit else '',
+                    'phone_number': ', '.join(phone_numbers),
+                }
+                for branch in report_branches:
+                    row[f'{branch.name} visits'] = visit_counts.get(branch.id, 0)
+                data.append(row)
+
+            return libs.send_csv_file_response(
+                data,
+                'birthdays.csv',
+                columns,
+                'هتلاقي هنا بيانات الأطفال اللي عيد ميلادهم في الفترة اللي حددتها، بشرط إن كل طفل يكون زار فرع واحد على الأقل من الفروع اللي اخترتها، ومعاها تفاصيل زياراته وأرقام تليفوناته.',
+            )
+
         else:
-            raise ValidationError(_('Allowed values for type are ["phone_number", "products_sales", "current_material_quantities", "bills_children_count", "discounts", "inactive_children"]'))
+            raise ValidationError(_('Allowed values for type are ["phone_number", "products_sales", "current_material_quantities", "bills_children_count", "discounts", "inactive_children", "birthday"]'))
         
 Get_CsvAnalyticsFile = CsvAnalyticsFile.as_view()
     
@@ -241,6 +304,7 @@ class CsvAnalyticsAllowedTypes(APIView):
             'bills_children_count',
             'discounts',
             'inactive_children',
+            'birthday',
         ]
         return Response(allowed_types)
         
