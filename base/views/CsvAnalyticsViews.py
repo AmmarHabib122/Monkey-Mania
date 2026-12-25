@@ -8,7 +8,7 @@ from django.db.models.functions import Coalesce
 from datetime import date, datetime, time, timedelta
 import re
 from collections import defaultdict
-from django.db.models import Sum, IntegerField, DecimalField
+from django.db.models import Sum, IntegerField, DecimalField, Count
 from django.db.models import OuterRef, Subquery, Q
 
 from base import serializers
@@ -197,7 +197,7 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
             ).order_by("-created")
             
             children = (
-                models.Child.objects.annotate(
+                models.Child.objects.filter(is_blocked=False).annotate(
                     last_visit_date=Subquery(
                         last_bill_qs.values("created")[:1]
                     ),
