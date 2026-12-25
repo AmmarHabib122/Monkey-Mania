@@ -304,9 +304,12 @@ def is_csv_response(request):
     
 
 
-def send_csv_file_response(data, filename="data.csv", columns=None):
+def send_csv_file_response(data, filename="data.csv", columns=None, description=None):
     df = pd.DataFrame(data, columns=columns if columns else None)
-    csv_bytes = df.to_csv(index=False).encode('utf-8-sig')
+    csv_content = df.to_csv(index=False)
+    if description:
+        csv_content = f"{description}\n{csv_content}"
+    csv_bytes = csv_content.encode('utf-8-sig')
     response = HttpResponse(csv_bytes, content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     return response 
