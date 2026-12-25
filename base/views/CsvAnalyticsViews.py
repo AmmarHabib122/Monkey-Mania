@@ -94,7 +94,7 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
                 data,
                 'phone_numbers.csv',
                 ['value', 'children_names', 'whatsapp_link', 'created'],
-                'يصدّر أرقام هواتف الأطفال المرتبطين بفواتير الفروع والفترة المحددة.',
+                'هتلاقي هنا أرقام تليفونات الأطفال المرتبطين بفواتير الفروع اللي اخترتها، خلال الفترة اللي حددتها.',
             )
         
         elif type == 'products_sales':
@@ -114,7 +114,7 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
                         continue 
                     products_sales[product.name] = products_sales.get(product.name, 0) + pbp.quantity
             data.append(products_sales)
-            return libs.send_csv_file_response(data, 'products_sales.csv', description='يصدّر إجمالي الكميات المباعة لكل منتج في الفروع والفترة المحددة.')
+            return libs.send_csv_file_response(data, 'products_sales.csv', description='هتلاقي هنا إجمالي الكميات اللي اتباعت من كل منتج في الفروع اللي اخترتها، خلال الفترة اللي حددتها.')
         
         
         elif type == 'bills_children_count':
@@ -131,7 +131,7 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
                 key = str(record.children_count) + " children"
                 bills_children_count[key] = bills_children_count.get(key, 0) + 1
             data.append(bills_children_count)
-            return libs.send_csv_file_response(data, 'children_count.csv', description='يصدّر عدد الفواتير بحسب عدد الأطفال المسجل في كل فاتورة.')
+            return libs.send_csv_file_response(data, 'children_count.csv', description='هتلاقي هنا عدد الفواتير، متقسّم حسب عدد الأطفال الموجودين في كل فاتورة.')
         
         
         elif type == 'discounts':
@@ -147,7 +147,7 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
                     bills_query = libs.get_all_instances_in_a_date_range_query(bills_query, start_date, end_date)
                 dicount_bills_count[discount.name] = dicount_bills_count.get(discount.name, 0) + bills_query.count()
             data.append(dicount_bills_count)  
-            return libs.send_csv_file_response(data, 'discounts.csv', description='يصدّر عدد الفواتير التي استخدمت كل خصم في الفروع والفترة المحددة.')
+            return libs.send_csv_file_response(data, 'discounts.csv', description='هتلاقي هنا عدد الفواتير اللي استخدمت كل خصم في الفروع اللي اخترتها، خلال الفترة اللي حددتها.')
         
         elif type == 'current_material_quantities':
             branch_material_query = models.BranchMaterial.objects.all()
@@ -159,7 +159,7 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
                 merged_data[name] = merged_data.get(name, 0) + branch_material.available_units
 
             data = [{'name': k, 'available_units': v} for k, v in merged_data.items()]
-            return libs.send_csv_file_response(data, 'current_material_quantities.csv', ['name', 'available_units'], 'يصدّر الكميات المتاحة حاليًا من كل مادة في الفروع المحددة.')
+            return libs.send_csv_file_response(data, 'current_material_quantities.csv', ['name', 'available_units'], 'هتلاقي هنا الكميات المتاحة دلوقتي من كل خامة في الفروع اللي اخترتها.')
                 
         
         elif type == 'inactive_children':
@@ -215,7 +215,7 @@ class CsvAnalyticsFile(RoleAccessList, APIView):
                 )
             )
             data = serializers.ChildSerializer(children, many=True).data
-            return libs.send_csv_file_response(data, 'inactive_children.csv', ['name', 'age', 'birth_date', 'is_blocked', 'special_needs', 'created_by', 'last_visit_date', 'created', 'last_bill_id', 'child_phone_numbers_set'], 'يصدّر بيانات الأطفال الذين كانت آخر زيارة لهم خارج الفترة المحددة.')
+            return libs.send_csv_file_response(data, 'inactive_children.csv', ['name', 'age', 'birth_date', 'is_blocked', 'special_needs', 'created_by', 'last_visit_date', 'created', 'last_bill_id', 'child_phone_numbers_set'], 'هتلاقي هنا بيانات الأطفال اللي آخر زيارة ليهم كانت برّه الفترة اللي حددتها.')
 
             
                    
